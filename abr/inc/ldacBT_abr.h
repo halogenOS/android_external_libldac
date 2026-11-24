@@ -22,14 +22,17 @@
  *
  * The basic flow of the ABR processing is as follows:
  * - The program creates a handle of LDAC ABR API using ldac_ABR_get_handle().
- * - The program initializes the handle by setting the ldac_ABR_Proc() call interval to
- *   ldac_ABR_Init().
+ * - The program initializes the handle by setting the ldac_ABR_Proc() call interval and the
+ *   lowest and highest frame length to ldac_ABR_Init().
  *       The interval shall be as short as possible at the timing without accumulation
  *       of packet in the buffer if propagation environment is fine.
  * - The program reinitializes the handle by calling ldac_ABR_Init() again when the
  *   state of the TX queue changes greatly, such as clearing the queue.
  * - If the program demands to control the thresholds, then ldac_ABR_set_thresholds()
  *   should be called.
+ * - If the program demands to change the lowest and highest frame length, then
+ *   ldac_ABR_set_frmlen_range() should be called. The new range applies at the next call of
+ *   ldac_ABR_Proc().
  * - The program sets flagEnable to "1" when allowing LDAC encode bitrate to be
  *   adjusted by ABR, and sets it to "0" if it is not allowed.
  * - The program calls ldac_ABR_Proc() at the interval set to ldac_ABR_Init() even if
@@ -37,9 +40,14 @@
  *       The program passes TxQueueDepth and flagEnable to ldac_ABR_Proc() at this call,
  *       LDAC encode bitrate is adjusted only when flagEnable is "1".
  *       Otherwise, the internal parameters are updated and analyzed then returned.
- *       The ABR handle adjusts eqmid based on TxQueueDepth which is passed from the program.
- *       The ABR handle calls LDAC encode API ldacBT_alter_eqmid_priority() to adjust eqmid.
- *       The ABR handle calls LDAC encode API ldacBT_get_eqmid() to get current eqmid.
+ *       The ABR handle adjusts the frame length based on TxQueueDepth which is passed from the
+ *       program, within the range set to ldac_ABR_Init() or ldac_ABR_set_frmlen_range().
+ *       One step decreases the frame length by a quarter of it. A critical TxQueueDepth decreases
+ *       it by two steps. Each 0.5 s without a packet in the TX queue increases it by 8 bytes,
+ *       once the wait after a decrease is over; the wait grows when decreases follow each other
+ *       quickly.
+ *       The ABR handle calls LDAC encode API ldacBT_set_frmlen() to adjust the frame length.
+ *       The ABR handle calls LDAC encode API ldacBT_get_frmlen() to read the frame length in use.
  * - The handle may be released with ldac_ABR_free_handle().
  *
  * Notes on debugging LDAC ABR:
@@ -51,11 +59,8 @@
  *  - Adding "liblog" to shared_libs.
  *  - Adding "-DLOCAL_DEBUG" to cflags.
  * The messages are formated as follows:
- *       [LDAC ABR] - abrQualityModeID : 0 -- eqmid : 0 -- TxQue : 0
- *     where abrQualityModeID and eqmid related to the current bit rate and TxQue shows the depth
- *     of current Tx queue.
- *     The relationship between abrQualityModeID, eqmid and the bit rate is described in
- *     "ldacBT_abr.c".
+ *       [LDAC ABR] - frmlen : 330 -- TxQue : 0
+ *     where frmlen is the frame length in use and TxQue shows the depth of the Tx queue.
  *
  * The bit rate transition can be estimated/debug by listening to the audio played on the SNK
  * device. This method cannot use to confirm the details of the bit rate transition, but useful
@@ -109,15 +114,35 @@ LDAC_ABR_API void ldac_ABR_free_handle(HANDLE_LDAC_ABR hLdacAbr);
 
 /* Initialize LDAC ABR.
  *  Format
- *      int  ldac_ABR_Init( HANDLE_LDAC_ABR, unsigned int );
+ *      int  ldac_ABR_Init( HANDLE_LDAC_ABR, unsigned int, int, int );
  *  Arguments
  *      hLdacAbr        HANDLE_LDAC_ABR    LDAC ABR handle.
  *      interval_ms     unsigned int       interval in ms for calling ldac_ABR_Proc().
  *                                         interval of 1ms to 500ms is valid.
+ *      frmlenMin       int                lowest frame length, as for ldac_ABR_set_frmlen_range().
+ *      frmlenMax       int                highest frame length, as for ldac_ABR_set_frmlen_range().
  *  Return value
  *      int: 0 for success, -1 for failure.
  */
-LDAC_ABR_API int ldac_ABR_Init(HANDLE_LDAC_ABR hLdacAbr, unsigned int interval_ms);
+LDAC_ABR_API int ldac_ABR_Init(HANDLE_LDAC_ABR hLdacAbr, unsigned int interval_ms, int frmlenMin,
+                               int frmlenMax);
+
+/* Setup the range of frame lengths for LDAC ABR.
+ *  Format
+ *      int  ldac_ABR_set_frmlen_range( HANDLE_LDAC_ABR, int, int );
+ *  Arguments
+ *      hLdacAbr        HANDLE_LDAC_ABR    LDAC ABR handle.
+ *      frmlenMin       int                lowest frame length ABR sets.
+ *      frmlenMax       int                highest frame length ABR sets.
+ *  Return value
+ *      int: 0 for success, -1 for failure.
+ *  Remarks
+ *    Frame lengths are lengths of the "ldac_transport_frame", frame header included, as for
+ *    ldacBT_set_frmlen(), and must satisfy 0 < frmlenMin <= frmlenMax. The encoder limits each
+ *    frame length further to a size LDAC supports and that fits the packet.
+ */
+LDAC_ABR_API int ldac_ABR_set_frmlen_range(HANDLE_LDAC_ABR hLdacAbr, int frmlenMin,
+                                           int frmlenMax);
 
 /* Setup thresholds for LDAC ABR.
  *  Format
@@ -133,9 +158,10 @@ LDAC_ABR_API int ldac_ABR_Init(HANDLE_LDAC_ABR hLdacAbr, unsigned int interval_m
  *  Remarks
  *    Those thresholds should be the number of packets stored in the TX queue and should be
  *    greater than 0.
- *    The thCritical and thDangerousTrend are used for all eqmid and thSafety4HQSQ is used
- *    only for LDACBT_EQMID_HQ and LDACBT_EQMID_SQ. Therefore, those thresholds must satisfy
- *    the following releationship:
+ *    The thCritical and thDangerousTrend are used for all frame lengths and thSafety4HQSQ is
+ *    used only for frame lengths at least as long as the frame length LDACBT_EQMID_SQ uses in
+ *    the channel mode the stream runs in (220 bytes in stereo). Therefore, those thresholds must
+ *    satisfy the following releationship:
  *        thCritical >= thDangerousTrend >= thSafety4HQSQ
  */
 LDAC_ABR_API int ldac_ABR_set_thresholds(HANDLE_LDAC_ABR hLdacAbr, unsigned int thCritical,
@@ -151,7 +177,8 @@ LDAC_ABR_API int ldac_ABR_set_thresholds(HANDLE_LDAC_ABR hLdacAbr, unsigned int 
  *      flagEnable     unsigned int      flag indicating whether ABR is allowed to adjust LDAC
  *                                       encode bitrate
  *  Return value
- *      int: updated Encode Quality Mode Index for success, -1 for failure.
+ *      int: frame length the encoder runs at from the next packet on, frame header included,
+ *           for success. Unit:Byte. -1 for failure.
  */
 LDAC_ABR_API int ldac_ABR_Proc(HANDLE_LDAC_BT hLdacBt, HANDLE_LDAC_ABR hLdacAbr,
                                  unsigned int TxQueueDepth, unsigned int flagEnable);

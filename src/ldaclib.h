@@ -28,6 +28,11 @@ extern "C" {
 #define LDAC_PRCNCH        2
 #define LDAC_FRMHDRBYTES   3
 #define LDAC_CONFIGBYTES   4
+#define LDAC_MAXSUPNBYTES  512
+#define LDAC_MINSUPNBYTES   22
+/* pack_store_ldac() writes three bytes from the byte that contains the next bit, so the encoder
+ * writes up to two bytes past the end of a frame. */
+#define LDAC_OVERRUNBYTES   2
 
 typedef int LDAC_RESULT;
 #define LDAC_S_OK          ((LDAC_RESULT)0x00000000L)

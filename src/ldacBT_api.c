@@ -111,6 +111,20 @@ LDACBT_API int ldacBT_get_sampling_freq( HANDLE_LDAC_BT hLdacBT )
     return hLdacBT->pcm.sf;
 }
 
+/* Get Configured Channel mode */
+LDACBT_API int ldacBT_get_channel_mode( HANDLE_LDAC_BT hLdacBT )
+{
+    if( hLdacBT == NULL ){
+        return LDACBT_E_FAIL;
+    }
+    if( hLdacBT->proc_mode != LDACBT_PROCMODE_ENCODE )
+    {
+        hLdacBT->error_code_api = LDACBT_ERR_HANDLE_NOT_INIT;
+        return LDACBT_E_FAIL;
+    }
+    return hLdacBT->cm;
+}
+
 /* Get bitrate */
 LDACBT_API int  ldacBT_get_bitrate( HANDLE_LDAC_BT hLdacBT )
 {
@@ -133,7 +147,6 @@ LDACBT_API int ldacBT_init_handle_encode( HANDLE_LDAC_BT hLdacBT, int mtu, int e
     int sfid, frame_samples, cci;
     int nbasebands, grad_mode, grad_qu_l, grad_qu_h, grad_ofst_l, grad_ofst_h, abc_flag;
     P_LDACBT_CONFIG pCfg;
-    const int a_cci_nch[] = { 1, 2, 2 };
 
     /* check arguments */
     if( hLdacBT == NULL ){ return LDACBT_E_FAIL; }
@@ -178,7 +191,7 @@ LDACBT_API int ldacBT_init_handle_encode( HANDLE_LDAC_BT hLdacBT, int mtu, int e
     hLdacBT->cm = cm;
     hLdacBT->cci = cci;
     /* input pcm configuration */
-    hLdacBT->pcm.ch = a_cci_nch[cci];
+    hLdacBT->pcm.ch = ldacBT_cm_to_nch( cm );
     hLdacBT->pcm.sf = sf;
     hLdacBT->pcm.fmt = fmt;
     switch(hLdacBT->pcm.fmt){
@@ -302,6 +315,73 @@ LDACBT_API int ldacBT_set_eqmid( HANDLE_LDAC_BT hLdacBT, int eqmid )
 	ldacBT_set_eqmid_core( hLdacBT, eqmid );
 
 	return LDACBT_S_OK;
+}
+
+LDACBT_API int ldacBT_set_frmlen( HANDLE_LDAC_BT hLdacBT, int frmlen )
+{
+    if( hLdacBT == NULL ){
+        return LDACBT_E_FAIL;
+    }
+    if( hLdacBT->proc_mode != LDACBT_PROCMODE_ENCODE ){
+        hLdacBT->error_code_api = LDACBT_ERR_HANDLE_NOT_INIT;
+        return LDACBT_E_FAIL;
+    }
+    ldacBT_set_frmlen_core( hLdacBT, frmlen );
+
+    return LDACBT_S_OK;
+}
+
+LDACBT_API int ldacBT_get_frmlen( HANDLE_LDAC_BT hLdacBT )
+{
+    if( hLdacBT == NULL ){
+        return LDACBT_E_FAIL;
+    }
+    if( hLdacBT->proc_mode != LDACBT_PROCMODE_ENCODE ){
+        hLdacBT->error_code_api = LDACBT_ERR_HANDLE_NOT_INIT;
+        return LDACBT_E_FAIL;
+    }
+    return LDACBT_FRMHDRBYTES + hLdacBT->tgt_frmlen;
+}
+
+LDACBT_API int ldacBT_get_max_frmlen_of_mtu( int mtu )
+{
+    int frmlen_tx = LDACBT_FRMHDRBYTES + ldacBT_get_max_frmlen( ldacBT_get_tx_size( mtu ) );
+    return frmlen_tx > LDACBT_FRMHDRBYTES ? frmlen_tx : LDACBT_E_FAIL;
+}
+
+LDACBT_API int ldacBT_get_min_frmlen_of_cm( int cm )
+{
+    if( ldacBT_assert_cm( cm ) != LDACBT_ERR_NONE ){
+        return LDACBT_E_FAIL;
+    }
+    return LDACBT_FRMHDRBYTES + ldacBT_get_min_supported_frmlen( ldacBT_cm_to_nch( cm ) );
+}
+
+LDACBT_API int ldacBT_get_max_frmlen_of_cm( int cm )
+{
+    if( ldacBT_assert_cm( cm ) != LDACBT_ERR_NONE ){
+        return LDACBT_E_FAIL;
+    }
+    return LDACBT_FRMHDRBYTES + ldacBT_get_max_supported_frmlen( ldacBT_cm_to_nch( cm ) );
+}
+
+LDACBT_API int ldacBT_get_frmlen_of_eqmid( int eqmid, int cm )
+{
+    if( (ldacBT_assert_eqmid( eqmid ) != LDACBT_ERR_NONE) ||
+        (ldacBT_assert_cm( cm ) != LDACBT_ERR_NONE) ){
+        return LDACBT_E_FAIL;
+    }
+    return ldacBT_cm_to_nch( cm ) * ldacBT_get_config( eqmid, _2_DH5 )->frmlen_1ch;
+}
+
+LDACBT_API int ldacBT_get_bitrate_of_frmlen( int frmlen, int sf )
+{
+    int sfid, frame_samples;
+    if( LDAC_FAILED( ldaclib_get_sampling_rate_index( sf, &sfid ) ) ||
+        LDAC_FAILED( ldaclib_get_frame_samples( sfid, &frame_samples ) ) ){
+        return LDACBT_E_FAIL;
+    }
+    return ldacBT_frmlen_to_bitrate( frmlen, FALSE, sf, frame_samples );
 }
 
 /* Get Encode Quality Mode index */
@@ -505,8 +585,7 @@ LDACBT_API int ldacBT_encode( HANDLE_LDAC_BT hLdacBT, void *p_pcm, int *pcm_used
     ldaclib_get_encode_frame_length( hLdacBT->hLDAC, &frmlen );
 
     if( (( ptfbuf->used + frmlen + LDACBT_FRMHDRBYTES) > hLdacBT->tx.tx_size) ||
-        (hLdacBT->stat_alter_op == LDACBT_ALTER_OP__FLASH) || /* need to flash streams? */
-        (( ptfbuf->used + frmlen + LDACBT_FRMHDRBYTES) >= LDACBT_ENC_STREAM_BUF_SZ )
+        (hLdacBT->stat_alter_op == LDACBT_ALTER_OP__FLASH) /* need to flash streams? */
         )
     {
         copy_data_ldac( ptfbuf->buf, p_stream, ptfbuf->used );
@@ -605,7 +684,6 @@ LDACBT_API int ldacBT_encode( HANDLE_LDAC_BT hLdacBT, void *p_pcm, int *pcm_used
     if( *stream_sz == 0 ){
         if( (( ptfbuf->used + frmlen_wrote) > hLdacBT->tx.tx_size) ||
             (  ptfbuf->nfrm_in >= LDACBT_NFRM_TX_MAX ) || 
-            (( ptfbuf->used + frmlen_wrote) >= LDACBT_ENC_STREAM_BUF_SZ ) ||
             ( p_pcm == NULL ) /* flush encode */
             )
         {

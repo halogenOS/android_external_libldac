@@ -48,7 +48,9 @@ extern "C" {
 /* The maximum pcm word length allowed. Unit:Byte */
 #define LDACBT_PCM_WLEN_MAX 4
 /* The size of LDACBT_TRANSPORT_FRM_BUF's buffer. Unit:Byte  */
-#define LDACBT_ENC_STREAM_BUF_SZ 1024
+#define LDACBT_ENC_STREAM_BUF_SZ (LDACBT_MAX_NBYTES + LDAC_OVERRUNBYTES)
+_Static_assert( LDACBT_MAX_NBYTES == 2 * (LDAC_MAXSUPNBYTES + LDACBT_FRMHDRBYTES),
+                "LDACBT_MAX_NBYTES must be two frames of the largest frame length" );
 /* The size of rtp header and so on. Unit:Byte */
 /*  = sizeof(struct rtp_header) + sizeof(struct rtp_payload) + 1 (scms-t). */
 #define LDACBT_TX_HEADER_SIZE 18
@@ -196,10 +198,17 @@ DECLFUNC int  ldacBT_assert_pcm_sampling_freq( int sf );
 DECLFUNC int  ldacBT_assert_mtu( int mtu );
 DECLFUNC int  ldacBT_assert_eqmid( int eqmid );
 DECLFUNC void ldacBT_set_eqmid_core( HANDLE_LDAC_BT hLdacBT, int eqmid );
+DECLFUNC void ldacBT_set_frmlen_core( HANDLE_LDAC_BT hLdacBT, int frmlen_tx );
 DECLFUNC void ldacBT_prepare_pcm_encode( void *pbuff, char **ap_pcm, int nsmpl, int nch,
                      LDACBT_SMPL_FMT_T fmt );
 DECLFUNC int  ldacBT_frmlen_to_bitrate( int frmlen, int flgFrmHdr, int sf, int frame_samples );
+DECLFUNC int  ldacBT_get_tx_size( int mtu );
+DECLFUNC int  ldacBT_get_min_supported_frmlen( int nch );
+DECLFUNC int  ldacBT_get_max_supported_frmlen( int nch );
+DECLFUNC int  ldacBT_get_max_frmlen( int tx_size );
+DECLFUNC int  ldacBT_get_nfrm_in_pkt( int tx_size, int frmlen_tx );
 DECLFUNC int  ldacBT_cm_to_cci( int cm );
+DECLFUNC int  ldacBT_cm_to_nch( int cm );
 DECLFUNC int  ldacBT_cci_to_cm( int cci );
 DECLFUNC int  ldacBT_get_altered_eqmid ( HANDLE_LDAC_BT hLdacBT, int priority );
 DECLFUNC int  ldacBT_get_eqmid_from_frmlen( int frmlen, int nch, int flgFrmHdr, int pktType );

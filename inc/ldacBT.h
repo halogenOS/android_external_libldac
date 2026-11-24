@@ -34,6 +34,8 @@ extern "C" {
  *   should be called:
  *     - ldacBT_set_eqmid()
  *     - ldacBT_alter_eqmid()
+ * - If the program demands to set the frame length in place of an Encode Quality Mode Index, then
+ *   ldacBT_set_frmlen() should be called.
  * - The program finishes the encoding with passing NULL to input pcm buffer for ldacBT_encode(),
  *   which enables the encoder to encode remaining data in its input buffers.
  * - The handle may be closed using ldacBT_close_handle() then used again, or released with
@@ -146,8 +148,9 @@ enum {
  *     -------------------------------------------
  */
 
-/* Maximum size of the "ldac_transport_frame" sequence at transportation. */
-#define LDACBT_MAX_NBYTES 1024 /* byte */
+/* Maximum size of the "ldac_transport_frame" sequence at transportation: two frames of the
+ * largest frame length LDAC supports, 512 bytes, each with its 3-byte transport header. */
+#define LDACBT_MAX_NBYTES 1030 /* byte */
 
 /* Maximum number of channel for LDAC */
 #define LDAC_PRCNCH 2
@@ -212,6 +215,18 @@ LDACBT_API int  ldacBT_get_version( void );
  */
 LDACBT_API int  ldacBT_get_sampling_freq( HANDLE_LDAC_BT hLdacBt );
 
+/* Gets the channel mode set by ldacBT_init_handle_encode().
+ * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
+ * calling this function.
+ *  Format
+ *      int  ldacBT_get_channel_mode( HANDLE_LDAC_BT hLdacBt );
+ *  Arguments
+ *      hLdacBt    HANDLE_LDAC_BT    LDAC handle.
+ *  Return value
+ *      int : Channel Mode for success. -1 for failure.
+ */
+LDACBT_API int  ldacBT_get_channel_mode( HANDLE_LDAC_BT hLdacBt );
+
 /* Acquisition of the Bit-rate.
  * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
  * calling this function.
@@ -263,6 +278,96 @@ LDACBT_API int  ldacBT_init_handle_encode( HANDLE_LDAC_BT hLdacBt, int mtu, int 
  *      int : 0 for success, -1 for failure.
  */
 LDACBT_API int  ldacBT_set_eqmid( HANDLE_LDAC_BT hLdacBt, int eqmid );
+
+/* Configuration of the frame length in place of an Encode Quality Mode Index.
+ * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
+ * calling this function.
+ * The encoder runs at the frame length nearest to "frmlen" that LDAC supports and that fits at
+ * least twice into a packet of the "mtu" configured by ldacBT_init_handle_encode(). Every frame
+ * then has this length and every packet contains the same number of frames. The new frame length
+ * applies from the next packet on, and ldacBT_get_frmlen() returns it. ldacBT_get_eqmid() returns
+ * -1 until the program sets an Encode Quality Mode Index again with ldacBT_set_eqmid() or
+ * ldacBT_init_handle_encode(). The packets are sized from the "mtu" until the next
+ * ldacBT_init_handle_encode().
+ * The program can call the API function at any time after it initializes the handle.
+ *  Format
+ *      int  ldacBT_set_frmlen( HANDLE_LDAC_BT hLdacBt, int frmlen );
+ *  Arguments
+ *      hLdacBt    HANDLE_LDAC_BT    LDAC handle.
+ *      frmlen     int               Length of the "ldac_transport_frame", frame header included.
+ *                                   Unit:Byte.
+ *  Return value
+ *      int : 0 for success, -1 for failure.
+ */
+LDACBT_API int  ldacBT_set_frmlen( HANDLE_LDAC_BT hLdacBt, int frmlen );
+
+/* Gets the frame length the encoder runs at from the next packet on.
+ * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
+ * calling this function.
+ *  Format
+ *      int  ldacBT_get_frmlen( HANDLE_LDAC_BT hLdacBt );
+ *  Arguments
+ *      hLdacBt    HANDLE_LDAC_BT    LDAC handle.
+ *  Return value
+ *      int : Length of the "ldac_transport_frame", frame header included, for success. Unit:Byte.
+ *            -1 for failure.
+ */
+LDACBT_API int  ldacBT_get_frmlen( HANDLE_LDAC_BT hLdacBt );
+
+/* Gets the largest frame length that fits at least twice into a packet of "mtu".
+ * The function needs no LDAC handle. "mtu" has the meaning it has for ldacBT_init_handle_encode().
+ * The frame lengths LDAC supports for the channel mode used by a stream can limit the frame length
+ * ldacBT_set_frmlen() sets further.
+ *  Format
+ *      int  ldacBT_get_max_frmlen_of_mtu( int mtu );
+ *  Arguments
+ *      mtu        int               MTU value. Unit:Byte.
+ *  Return value
+ *      int : Length of the "ldac_transport_frame", frame header included, for success. Unit:Byte.
+ *            -1 when a frame does not fit twice into a packet of "mtu".
+ */
+LDACBT_API int  ldacBT_get_max_frmlen_of_mtu( int mtu );
+
+/* Gets the shortest and the longest frame length LDAC supports in the channel mode "cm".
+ * The functions need no LDAC handle.
+ *  Format
+ *      int  ldacBT_get_min_frmlen_of_cm( int cm );
+ *      int  ldacBT_get_max_frmlen_of_cm( int cm );
+ *  Arguments
+ *      cm         int               Channel Mode, as for ldacBT_init_handle_encode().
+ *  Return value
+ *      int : Length of the "ldac_transport_frame", frame header included, for success. Unit:Byte.
+ *            -1 for failure.
+ */
+LDACBT_API int  ldacBT_get_min_frmlen_of_cm( int cm );
+LDACBT_API int  ldacBT_get_max_frmlen_of_cm( int cm );
+
+/* Gets the frame length the Encode Quality Mode Index "eqmid" encodes at in the channel mode "cm".
+ * The function needs no LDAC handle.
+ *  Format
+ *      int  ldacBT_get_frmlen_of_eqmid( int eqmid, int cm );
+ *  Arguments
+ *      eqmid      int               Encode Quality Mode Index, as for ldacBT_set_eqmid().
+ *      cm         int               Channel Mode, as for ldacBT_init_handle_encode().
+ *  Return value
+ *      int : Length of the "ldac_transport_frame", frame header included, for success. Unit:Byte.
+ *            -1 for failure.
+ */
+LDACBT_API int  ldacBT_get_frmlen_of_eqmid( int eqmid, int cm );
+
+/* Gets the bitrate of a stream of frames of the length "frmlen" at the sampling frequency "sf",
+ * as ldacBT_get_bitrate() reports it for an encoder that runs at this frame length.
+ * The function needs no LDAC handle.
+ *  Format
+ *      int  ldacBT_get_bitrate_of_frmlen( int frmlen, int sf );
+ *  Arguments
+ *      frmlen     int               Length of the "ldac_transport_frame", frame header included.
+ *                                   Unit:Byte.
+ *      sf         int               Sampling frequency, as for ldacBT_init_handle_encode().
+ *  Return value
+ *      int : Bit-rate for success. Unit:kbps. -1 for failure.
+ */
+LDACBT_API int  ldacBT_get_bitrate_of_frmlen( int frmlen, int sf );
 
 /* Acquisition of prescribed Encode Quality Mode Index in current configuration.
  * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to

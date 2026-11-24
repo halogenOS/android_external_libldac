@@ -216,6 +216,36 @@ DECLFUNC void ldacBT_set_eqmid_core( HANDLE_LDAC_BT hLdacBT, int eqmid )
 
 }
 
+DECLFUNC void ldacBT_set_frmlen_core( HANDLE_LDAC_BT hLdacBT, int frmlen_tx )
+{
+    LDACBT_TX_INFO *ptx;
+    int ch, frmlen, frmlen_min, frmlen_max;
+    ptx = &hLdacBT->tx;
+    ch = hLdacBT->pcm.ch;
+
+    ptx->tx_size = ldacBT_get_tx_size( ptx->mtu );
+
+    frmlen_min = ldacBT_get_min_supported_frmlen( ch );
+    frmlen_max = ldacBT_get_max_supported_frmlen( ch );
+    if( frmlen_max > ldacBT_get_max_frmlen( ptx->tx_size ) ){
+        frmlen_max = ldacBT_get_max_frmlen( ptx->tx_size );
+    }
+
+    if( frmlen_tx > LDACBT_FRMHDRBYTES + frmlen_max ){
+        frmlen = frmlen_max;
+    }
+    else if( frmlen_tx < LDACBT_FRMHDRBYTES + frmlen_min ){
+        frmlen = frmlen_min;
+    }
+    else{
+        frmlen = frmlen_tx - LDACBT_FRMHDRBYTES;
+    }
+
+    hLdacBT->tgt_eqmid = UNSET;
+    hLdacBT->tgt_frmlen = frmlen;
+    hLdacBT->tgt_nfrm_in_pkt = ldacBT_get_nfrm_in_pkt( ptx->tx_size, LDACBT_FRMHDRBYTES + frmlen );
+}
+
 /* Split LR interleaved PCM into buffer that for LDAC encode. */
 DECLFUNC void ldacBT_prepare_pcm_encode( void *pbuff, char **ap_pcm, int nsmpl, int nch,
                      LDACBT_SMPL_FMT_T fmt )
@@ -358,16 +388,13 @@ ldac_setup_AGAIN:
     /* Update parameters in handle. */
     hLdacBT->frmlen = frmlen;
     hLdacBT->frmlen_tx = LDACBT_FRMHDRBYTES + frmlen;
-    ptx->nfrm_in_pkt = ptx->tx_size / hLdacBT->frmlen_tx;
-    if( ptx->nfrm_in_pkt > LDACBT_NFRM_TX_MAX ){
-        ptx->nfrm_in_pkt = LDACBT_NFRM_TX_MAX;
-    }
-    else if( ptx->nfrm_in_pkt < 2 ){
+    ptx->nfrm_in_pkt = ldacBT_get_nfrm_in_pkt( ptx->tx_size, hLdacBT->frmlen_tx );
+    if( ptx->nfrm_in_pkt < 2 ){
         /* Not allowed 1frame/packet transportation for current version of LDAC A2DP */
-        if( frmlen <= (ptx->tx_size / 2 - LDACBT_FRMHDRBYTES)){
+        if( frmlen <= ldacBT_get_max_frmlen( ptx->tx_size ) ){
             goto ldac_setup_END;
         }
-        frmlen = ptx->tx_size / 2 - LDACBT_FRMHDRBYTES;
+        frmlen = ldacBT_get_max_frmlen( ptx->tx_size );
         goto ldac_setup_AGAIN;
     }
     /* Update bitrate and EQMID. */
@@ -399,6 +426,16 @@ DECLFUNC int  ldacBT_cm_to_cci( int cm )
     }
 }
 
+/* Get number of channels from channel_mode.
+ * The argument cm, channel_mode, must be checked by function ldacBT_assert_cm() before calling this
+ * function.
+ */
+DECLFUNC int  ldacBT_cm_to_nch( int cm )
+{
+    const int a_cci_nch[] = { 1, 2, 2 };
+    return a_cci_nch[ldacBT_cm_to_cci( cm )];
+}
+
 /* Get channel_mode from channel_config_index.
  * The argument cci, channel_config_index, must be checked by the function ldacBT_assert_cci() before
  * calling this function.
@@ -428,6 +465,34 @@ DECLFUNC int ldacBT_frmlen_to_bitrate( int frmlen, int flgFrmHdr, int sf, int fr
     }
     bitrate  = frmlen * sf / frame_samples / (1000 / 8);
     return bitrate;
+}
+
+DECLFUNC int ldacBT_get_tx_size( int mtu )
+{
+    int tx_size = mtu - LDACBT_TX_HEADER_SIZE;
+    return tx_size > LDACBT_MAX_NBYTES ? LDACBT_MAX_NBYTES : tx_size;
+}
+
+DECLFUNC int ldacBT_get_min_supported_frmlen( int nch )
+{
+    return nch * LDAC_MINSUPNBYTES / 2;
+}
+
+DECLFUNC int ldacBT_get_max_supported_frmlen( int nch )
+{
+    return nch * LDAC_MAXSUPNBYTES / 2;
+}
+
+/* The LDAC A2DP version does not allow one frame per packet. */
+DECLFUNC int ldacBT_get_max_frmlen( int tx_size )
+{
+    return tx_size / 2 - LDACBT_FRMHDRBYTES;
+}
+
+DECLFUNC int ldacBT_get_nfrm_in_pkt( int tx_size, int frmlen_tx )
+{
+    int nfrm_in_pkt = tx_size / frmlen_tx;
+    return nfrm_in_pkt > LDACBT_NFRM_TX_MAX ? LDACBT_NFRM_TX_MAX : nfrm_in_pkt;
 }
 
 /* Get Encode Quality Mode index property */

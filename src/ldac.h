@@ -52,8 +52,6 @@
 #define LDAC_FRAMELEN1BITS    11
 #define LDAC_FRAMELEN2BITS     9
 #define LDAC_MAXNBYTES      1024
-#define LDAC_MAXSUPNBYTES    512
-#define LDAC_MINSUPNBYTES     22
 /** Frame Status **/
 #define LDAC_FRAMESTATBITS     2
 #define LDAC_FRMSTAT_LEV_0     0
