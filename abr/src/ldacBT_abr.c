@@ -98,6 +98,11 @@ static int change_frmlen_by_steps(int frmlen, int nSteps)
     return frmlen;
 }
 
+static int get_observations_before_increase(int nPenalty)
+{
+    return LDAC_ABR_OBSERVING_COUNT_TO_JUDGE_INC_QUALITY * nPenalty;
+}
+
 /* Get LDAC ABR handle */
 HANDLE_LDAC_ABR ldac_ABR_get_handle(void)
 {
@@ -271,10 +276,8 @@ int ldac_ABR_Proc( HANDLE_LDAC_BT hLDAC, HANDLE_LDAC_ABR hLdacAbr,
             }
             else {
                 ABRDBG( "reset cntToIncQuality, %d,%d, %d", TxQ,qd, ave10);
-                hLdacAbr->cntToIncQuality = LDAC_ABR_OBSERVING_COUNT_TO_JUDGE_INC_QUALITY;
-                if (frmlen <= hLdacAbr->frmlenSteady) {
-                    hLdacAbr->cntToIncQuality *= hLdacAbr->nPenalty;
-                }
+                hLdacAbr->cntToIncQuality = get_observations_before_increase(
+                        frmlen <= hLdacAbr->frmlenSteady ? hLdacAbr->nPenalty : 1);
             }
         }
     }
@@ -308,21 +311,22 @@ int ldac_ABR_Proc( HANDLE_LDAC_BT hLDAC, HANDLE_LDAC_ABR hLdacAbr,
                 hLdacAbr->nPenalty = LDAC_ABR_PENALTY_MAX; // MAX PENALTY
             }
         }
-        hLdacAbr->cntToIncQuality = LDAC_ABR_OBSERVING_COUNT_TO_JUDGE_INC_QUALITY
-                                    * hLdacAbr->nPenalty;
+        hLdacAbr->cntToIncQuality = get_observations_before_increase(hLdacAbr->nPenalty);
         hLdacAbr->nSteadyState = 0;
     }
     else if (nStepsToChangeFrmlen > 0) {
-        if (frmlenNew > hLdacAbr->frmlenSteady) {
+        if (frmlenNew >= hLdacAbr->frmlenSteady) {
             hLdacAbr->nPenalty = 1;
         }
         if (frmlenNew != frmlen) {
-            hLdacAbr->nSteadyState = 0;
+            hLdacAbr->cntToIncQuality = 1;
         }
-        else if (hLdacAbr->nSteadyState > LDAC_ABR_NUM_STEADY_STATE_TO_RESET_PENALTY_AT_TOP) {
-            hLdacAbr->nPenalty = 1;
+        else {
+            if (hLdacAbr->nSteadyState > LDAC_ABR_NUM_STEADY_STATE_TO_RESET_PENALTY_AT_TOP) {
+                hLdacAbr->nPenalty = 1;
+            }
+            hLdacAbr->cntToIncQuality = get_observations_before_increase(hLdacAbr->nPenalty);
         }
-        hLdacAbr->cntToIncQuality = 1;
     }
 
     if (nStepsToChangeFrmlen) {
