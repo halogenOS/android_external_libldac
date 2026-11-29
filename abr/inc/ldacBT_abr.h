@@ -32,7 +32,10 @@
  *   should be called.
  * - If the program demands to change the lowest and highest frame length, then
  *   ldac_ABR_set_frmlen_range() should be called. The new range applies at the next call of
- *   ldac_ABR_Proc().
+ *   ldac_ABR_Proc(). When the program raises the highest frame length while the frame length
+ *   is at the old highest one, the frame length rises at the end of the running 0.5 s
+ *   observation if the TX queue was empty during all of it. A packet in the TX queue during that
+ *   observation starts the wait before a rise again.
  * - The program sets flagEnable to "1" when allowing LDAC encode bitrate to be
  *   adjusted by ABR, and sets it to "0" if it is not allowed.
  * - The program calls ldac_ABR_Proc() at the interval set to ldac_ABR_Init() even if

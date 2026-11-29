@@ -66,6 +66,7 @@ typedef struct _ldacbt_abr_param
     int  frmlenSteady;
     int  frmlenMin;
     int  frmlenMax;
+    int  frmlenMaxAtLastProc;
     unsigned int  numToEvaluate;
     /* thresholds */
     unsigned int  thCritical;
@@ -166,6 +167,7 @@ int ldac_ABR_Init( HANDLE_LDAC_ABR hLdacAbr, unsigned int interval_ms, int frmle
     hLdacAbr->nSteadyState = 0;
     hLdacAbr->nPenalty = 1;
     hLdacAbr->frmlenSteady = frmlenMax;
+    hLdacAbr->frmlenMaxAtLastProc = frmlenMax;
     hLdacAbr->cntToIncQuality = LDAC_ABR_OBSERVING_COUNT_FOR_INIT;
     /* thresholds */
     hLdacAbr->thCritical = LDAC_ABR_THRESHOLD_CRITICAL_DEFAULT;
@@ -220,6 +222,11 @@ int ldac_ABR_Proc( HANDLE_LDAC_BT hLDAC, HANDLE_LDAC_ABR hLdacAbr,
     ABRDBG( "[LDAC ABR] - frmlen : %d -- TxQue : %d --------------", frmlen, TxQueueDepth);
 #endif
     if (frmlen < 0) return -1;
+    if ((frmlen >= hLdacAbr->frmlenMaxAtLastProc) &&
+        (hLdacAbr->frmlenMax > hLdacAbr->frmlenMaxAtLastProc)) {
+        hLdacAbr->cntToIncQuality = 1;
+    }
+    hLdacAbr->frmlenMaxAtLastProc = hLdacAbr->frmlenMax;
 
     /* update */
     TxQD_curr = TxQueueDepth;
