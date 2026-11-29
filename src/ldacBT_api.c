@@ -367,11 +367,12 @@ LDACBT_API int ldacBT_get_max_frmlen_of_cm( int cm )
 
 LDACBT_API int ldacBT_get_frmlen_of_eqmid( int eqmid, int cm )
 {
-    if( (ldacBT_assert_eqmid( eqmid ) != LDACBT_ERR_NONE) ||
+    P_LDACBT_CONFIG pCfg;
+    if( ((pCfg = ldacBT_get_config( eqmid, _2_DH5 )) == NULL) ||
         (ldacBT_assert_cm( cm ) != LDACBT_ERR_NONE) ){
         return LDACBT_E_FAIL;
     }
-    return ldacBT_cm_to_nch( cm ) * ldacBT_get_config( eqmid, _2_DH5 )->frmlen_1ch;
+    return ldacBT_cm_to_nch( cm ) * pCfg->frmlen_1ch;
 }
 
 LDACBT_API int ldacBT_get_bitrate_of_frmlen( int frmlen, int sf )

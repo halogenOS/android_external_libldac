@@ -22,12 +22,15 @@
 #define LDAC_ABR_OBSERVING_TIME_MS 500 /* [ms] the time length for storing Tx Queue Depth */
 #define LDAC_ABR_PENALTY_MAX 4
 
-/* Number of observing count to wait before the frame length may be increased after a decrease
- * or after an observation with packets in the queue, multiplied by the penalty.
- * 6 = 3sec, a product choice: the stock ABR waited 12 - 2 * abrQualityModeID observations, from
- * 6sec at the highest to 2sec at the lowest of the five EQMIDs, and frame lengths have no such
- * index. */
-#define LDAC_ABR_OBSERVING_COUNT_TO_JUDGE_INC_QUALITY 6
+/* These values come from LDAC_ABR_OBSERVING_COUNT_TO_JUDGE_INC_QUALITY, aEqmidToAbrQualityModeID
+ * and the "- 2 * abrQualityModeID" term in ldac_ABR_Proc() in abr/src/ldacBT_abr.c of
+ * https://android.googlesource.com/platform/external/libldac at android-17.0.0_r1 (checked
+ * 2026-11-29). */
+static const int observationsBeforeIncreaseAtHighestQuality = 12;
+static const int observationsPerQualityStep = 2;
+static const int aEqmidToAbrQualityModeID[]={ 0, 1, 4, 2, 3};
+static const int sizeOfEqmidToAbrQualityModeIDTable = (int)(sizeof(aEqmidToAbrQualityModeID)
+                                                      / sizeof(aEqmidToAbrQualityModeID[0]));
 /* = 3sec. leave the frame length unchanged for the first 3sec */
 #define LDAC_ABR_OBSERVING_COUNT_FOR_INIT 6
 /* Each observation without a packet in the queue increases the frame length by this many bytes,
@@ -98,9 +101,19 @@ static int change_frmlen_by_steps(int frmlen, int nSteps)
     return frmlen;
 }
 
-static int get_observations_before_increase(int nPenalty)
+static int get_observations_before_increase(HANDLE_LDAC_BT hLDAC, int frmlen, int nPenalty)
 {
-    return LDAC_ABR_OBSERVING_COUNT_TO_JUDGE_INC_QUALITY * nPenalty;
+    int cm = ldacBT_get_channel_mode(hLDAC);
+    int abrQualityModeID = aEqmidToAbrQualityModeID[LDACBT_EQMID_MQ];
+    int eqmid;
+    for (eqmid = 0; eqmid < sizeOfEqmidToAbrQualityModeIDTable; ++eqmid) {
+        if ((aEqmidToAbrQualityModeID[eqmid] < abrQualityModeID) &&
+            (ldacBT_get_frmlen_of_eqmid(eqmid, cm) <= frmlen)) {
+            abrQualityModeID = aEqmidToAbrQualityModeID[eqmid];
+        }
+    }
+    return (observationsBeforeIncreaseAtHighestQuality
+            - observationsPerQualityStep * abrQualityModeID) * nPenalty;
 }
 
 /* Get LDAC ABR handle */
@@ -276,7 +289,7 @@ int ldac_ABR_Proc( HANDLE_LDAC_BT hLDAC, HANDLE_LDAC_ABR hLdacAbr,
             }
             else {
                 ABRDBG( "reset cntToIncQuality, %d,%d, %d", TxQ,qd, ave10);
-                hLdacAbr->cntToIncQuality = get_observations_before_increase(
+                hLdacAbr->cntToIncQuality = get_observations_before_increase(hLDAC, frmlen,
                         frmlen <= hLdacAbr->frmlenSteady ? hLdacAbr->nPenalty : 1);
             }
         }
@@ -311,7 +324,8 @@ int ldac_ABR_Proc( HANDLE_LDAC_BT hLDAC, HANDLE_LDAC_ABR hLdacAbr,
                 hLdacAbr->nPenalty = LDAC_ABR_PENALTY_MAX; // MAX PENALTY
             }
         }
-        hLdacAbr->cntToIncQuality = get_observations_before_increase(hLdacAbr->nPenalty);
+        hLdacAbr->cntToIncQuality = get_observations_before_increase(hLDAC, frmlenNew,
+                                                                hLdacAbr->nPenalty);
         hLdacAbr->nSteadyState = 0;
     }
     else if (nStepsToChangeFrmlen > 0) {
@@ -325,7 +339,8 @@ int ldac_ABR_Proc( HANDLE_LDAC_BT hLDAC, HANDLE_LDAC_ABR hLdacAbr,
             if (hLdacAbr->nSteadyState > LDAC_ABR_NUM_STEADY_STATE_TO_RESET_PENALTY_AT_TOP) {
                 hLdacAbr->nPenalty = 1;
             }
-            hLdacAbr->cntToIncQuality = get_observations_before_increase(hLdacAbr->nPenalty);
+            hLdacAbr->cntToIncQuality = get_observations_before_increase(hLDAC, frmlenNew,
+                                                                    hLdacAbr->nPenalty);
         }
     }
 

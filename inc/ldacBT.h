@@ -347,7 +347,7 @@ LDACBT_API int  ldacBT_get_max_frmlen_of_cm( int cm );
  *  Format
  *      int  ldacBT_get_frmlen_of_eqmid( int eqmid, int cm );
  *  Arguments
- *      eqmid      int               Encode Quality Mode Index, as for ldacBT_set_eqmid().
+ *      eqmid      int               Encode Quality Mode Index, as ldacBT_get_eqmid() returns it.
  *      cm         int               Channel Mode, as for ldacBT_init_handle_encode().
  *  Return value
  *      int : Length of the "ldac_transport_frame", frame header included, for success. Unit:Byte.
