@@ -242,7 +242,7 @@ LDACBT_API int ldacBT_init_handle_encode( HANDLE_LDAC_BT hLdacBT, int mtu, int e
     }
 
     /* Calculate how many LDAC frames fit into payload packet */
-    hLdacBT->tx.nfrm_in_pkt = hLdacBT->tx.tx_size / hLdacBT->frmlen_tx;
+    hLdacBT->tx.nfrm_in_pkt = ldacBT_get_nfrm_in_pkt( hLdacBT->tx.tx_size, hLdacBT->frmlen_tx );
     
     
     /* Get ldac encode setting */
@@ -343,6 +343,18 @@ LDACBT_API int ldacBT_get_frmlen( HANDLE_LDAC_BT hLdacBT )
     return LDACBT_FRMHDRBYTES + hLdacBT->tgt_frmlen;
 }
 
+LDACBT_API int ldacBT_get_encode_calls_of_frame( HANDLE_LDAC_BT hLdacBT )
+{
+    if( hLdacBT == NULL ){
+        return LDACBT_E_FAIL;
+    }
+    if( hLdacBT->proc_mode != LDACBT_PROCMODE_ENCODE ){
+        hLdacBT->error_code_api = LDACBT_ERR_HANDLE_NOT_INIT;
+        return LDACBT_E_FAIL;
+    }
+    return hLdacBT->frm_samples / LDACBT_ENC_LSU;
+}
+
 LDACBT_API int ldacBT_get_max_frmlen_of_mtu( int mtu )
 {
     int frmlen_tx = LDACBT_FRMHDRBYTES + ldacBT_get_max_frmlen( ldacBT_get_tx_size( mtu ) );
@@ -383,6 +395,67 @@ LDACBT_API int ldacBT_get_bitrate_of_frmlen( int frmlen, int sf )
         return LDACBT_E_FAIL;
     }
     return ldacBT_frmlen_to_bitrate( frmlen, FALSE, sf, frame_samples );
+}
+
+LDACBT_API int ldacBT_get_max_frmlen_of_nfrm_in_pkt( HANDLE_LDAC_BT hLdacBT, int nfrm_in_pkt )
+{
+    int frmlen_tx, frmlen_max_tx;
+    if( hLdacBT == NULL ){
+        return LDACBT_E_FAIL;
+    }
+    if( hLdacBT->proc_mode != LDACBT_PROCMODE_ENCODE ){
+        hLdacBT->error_code_api = LDACBT_ERR_HANDLE_NOT_INIT;
+        return LDACBT_E_FAIL;
+    }
+    if( (nfrm_in_pkt < LDACBT_NFRM_TX_MIN) || (nfrm_in_pkt > LDACBT_NFRM_TX_MAX) ){
+        hLdacBT->error_code_api = LDACBT_ERR_ILL_PARAM;
+        return LDACBT_E_FAIL;
+    }
+    frmlen_tx = LDACBT_FRMHDRBYTES
+              + ldacBT_get_max_frmlen_of_nfrm( ldacBT_get_tx_size( hLdacBT->tx.mtu ), nfrm_in_pkt );
+    frmlen_max_tx = LDACBT_FRMHDRBYTES + ldacBT_get_max_supported_frmlen( hLdacBT->pcm.ch );
+    if( frmlen_tx > frmlen_max_tx ){
+        frmlen_tx = frmlen_max_tx;
+    }
+    if( frmlen_tx < LDACBT_FRMHDRBYTES + ldacBT_get_min_supported_frmlen( hLdacBT->pcm.ch ) ){
+        return LDACBT_E_FAIL;
+    }
+    return frmlen_tx;
+}
+
+LDACBT_API int ldacBT_get_nfrm_in_tx_pkt( HANDLE_LDAC_BT hLdacBT )
+{
+    if( hLdacBT == NULL ){
+        return LDACBT_E_FAIL;
+    }
+    if( hLdacBT->proc_mode != LDACBT_PROCMODE_ENCODE ){
+        hLdacBT->error_code_api = LDACBT_ERR_HANDLE_NOT_INIT;
+        return LDACBT_E_FAIL;
+    }
+    return hLdacBT->tgt_nfrm_in_pkt;
+}
+
+LDACBT_API int ldacBT_get_nfrm_in_pkt_of_frmlen( HANDLE_LDAC_BT hLdacBT, int frmlen )
+{
+    int nfrm_in_pkt;
+    if( hLdacBT == NULL ){
+        return LDACBT_E_FAIL;
+    }
+    if( hLdacBT->proc_mode != LDACBT_PROCMODE_ENCODE ){
+        hLdacBT->error_code_api = LDACBT_ERR_HANDLE_NOT_INIT;
+        return LDACBT_E_FAIL;
+    }
+    if( (frmlen < LDACBT_FRMHDRBYTES + ldacBT_get_min_supported_frmlen( hLdacBT->pcm.ch )) ||
+        (frmlen > LDACBT_FRMHDRBYTES + ldacBT_get_max_supported_frmlen( hLdacBT->pcm.ch )) ){
+        hLdacBT->error_code_api = LDACBT_ERR_ILL_PARAM;
+        return LDACBT_E_FAIL;
+    }
+    nfrm_in_pkt = ldacBT_get_nfrm_in_pkt( ldacBT_get_tx_size( hLdacBT->tx.mtu ), frmlen );
+    if( nfrm_in_pkt < LDACBT_NFRM_TX_MIN ){
+        hLdacBT->error_code_api = LDACBT_ERR_ILL_PARAM;
+        return LDACBT_E_FAIL;
+    }
+    return nfrm_in_pkt;
 }
 
 /* Get Encode Quality Mode index */

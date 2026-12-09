@@ -212,7 +212,8 @@ DECLFUNC void ldacBT_set_eqmid_core( HANDLE_LDAC_BT hLdacBT, int eqmid )
     hLdacBT->tgt_eqmid = eqmid;
     hLdacBT->tgt_frmlen = hLdacBT->pcm.ch * pCfg->frmlen_1ch;
     hLdacBT->tgt_frmlen -= LDACBT_FRMHDRBYTES;
-    hLdacBT->tgt_nfrm_in_pkt = pCfg->nfrm_in_pkt;
+    hLdacBT->tgt_nfrm_in_pkt = ldacBT_get_nfrm_in_pkt( hLdacBT->tx.tx_size,
+                                                       LDACBT_FRMHDRBYTES + hLdacBT->tgt_frmlen );
 
 }
 
@@ -389,7 +390,7 @@ ldac_setup_AGAIN:
     hLdacBT->frmlen = frmlen;
     hLdacBT->frmlen_tx = LDACBT_FRMHDRBYTES + frmlen;
     ptx->nfrm_in_pkt = ldacBT_get_nfrm_in_pkt( ptx->tx_size, hLdacBT->frmlen_tx );
-    if( ptx->nfrm_in_pkt < 2 ){
+    if( ptx->nfrm_in_pkt < LDACBT_NFRM_TX_MIN ){
         /* Not allowed 1frame/packet transportation for current version of LDAC A2DP */
         if( frmlen <= ldacBT_get_max_frmlen( ptx->tx_size ) ){
             goto ldac_setup_END;
@@ -483,10 +484,15 @@ DECLFUNC int ldacBT_get_max_supported_frmlen( int nch )
     return nch * LDAC_MAXSUPNBYTES / 2;
 }
 
+DECLFUNC int ldacBT_get_max_frmlen_of_nfrm( int tx_size, int nfrm_in_pkt )
+{
+    return tx_size / nfrm_in_pkt - LDACBT_FRMHDRBYTES;
+}
+
 /* The LDAC A2DP version does not allow one frame per packet. */
 DECLFUNC int ldacBT_get_max_frmlen( int tx_size )
 {
-    return tx_size / 2 - LDACBT_FRMHDRBYTES;
+    return ldacBT_get_max_frmlen_of_nfrm( tx_size, LDACBT_NFRM_TX_MIN );
 }
 
 DECLFUNC int ldacBT_get_nfrm_in_pkt( int tx_size, int frmlen_tx )

@@ -152,6 +152,11 @@ enum {
  * largest frame length LDAC supports, 512 bytes, each with its 3-byte transport header. */
 #define LDACBT_MAX_NBYTES 1030 /* byte */
 
+/* The LDAC A2DP version does not allow one frame per packet. */
+#define LDACBT_NFRM_TX_MIN 2
+/* The Maximum number of frames that can transrate in one packet.(LDAC A2DP spec) */
+#define LDACBT_NFRM_TX_MAX 15
+
 /* Maximum number of channel for LDAC */
 #define LDAC_PRCNCH 2
 
@@ -368,6 +373,70 @@ LDACBT_API int  ldacBT_get_frmlen_of_eqmid( int eqmid, int cm );
  *      int : Bit-rate for success. Unit:kbps. -1 for failure.
  */
 LDACBT_API int  ldacBT_get_bitrate_of_frmlen( int frmlen, int sf );
+
+/* Gets the largest frame length at which each packet, at the "mtu" configured by
+ * ldacBT_init_handle_encode(), contains at least "nfrm_in_pkt" frames once ldacBT_set_frmlen()
+ * sets that frame length.
+ * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
+ * calling this function.
+ * The result is limited to the frame lengths LDAC supports in the channel mode of the handle.
+ * Each frame length above the result for "nfrm_in_pkt" + 1 frames and up to the result puts
+ * "nfrm_in_pkt" frames into a packet, so unless the longest frame length LDAC supports limits the
+ * result, it is the frame length at which this packet rate carries the most audio data.
+ *  Format
+ *      int  ldacBT_get_max_frmlen_of_nfrm_in_pkt( HANDLE_LDAC_BT hLdacBt, int nfrm_in_pkt );
+ *  Arguments
+ *      hLdacBt        HANDLE_LDAC_BT    LDAC handle.
+ *      nfrm_in_pkt    int               Number of frames in a packet, from LDACBT_NFRM_TX_MIN to
+ *                                       LDACBT_NFRM_TX_MAX.
+ *  Return value
+ *      int : Length of the "ldac_transport_frame", frame header included, for success. Unit:Byte.
+ *            -1 for failure, and when "nfrm_in_pkt" frames of the shortest frame length LDAC
+ *            supports do not fit into a packet.
+ */
+LDACBT_API int  ldacBT_get_max_frmlen_of_nfrm_in_pkt( HANDLE_LDAC_BT hLdacBt, int nfrm_in_pkt );
+
+/* Gets the number of frames the encoder puts into each packet from the next packet on.
+ * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
+ * calling this function.
+ *  Format
+ *      int  ldacBT_get_nfrm_in_tx_pkt( HANDLE_LDAC_BT hLdacBt );
+ *  Arguments
+ *      hLdacBt    HANDLE_LDAC_BT    LDAC handle.
+ *  Return value
+ *      int : Number of frames in a packet for success. -1 for failure.
+ */
+LDACBT_API int  ldacBT_get_nfrm_in_tx_pkt( HANDLE_LDAC_BT hLdacBt );
+
+/* Gets the number of frames the encoder puts into each packet once ldacBT_set_frmlen() sets
+ * "frmlen", at the "mtu" configured by ldacBT_init_handle_encode().
+ * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
+ * calling this function.
+ *  Format
+ *      int  ldacBT_get_nfrm_in_pkt_of_frmlen( HANDLE_LDAC_BT hLdacBt, int frmlen );
+ *  Arguments
+ *      hLdacBt    HANDLE_LDAC_BT    LDAC handle.
+ *      frmlen     int               Length of the "ldac_transport_frame", frame header included,
+ *                                   within the frame lengths LDAC supports in the channel mode of
+ *                                   the handle. Unit:Byte.
+ *  Return value
+ *      int : Number of frames in a packet for success. -1 for failure, and when fewer than
+ *            LDACBT_NFRM_TX_MIN frames of "frmlen" fit into a packet.
+ */
+LDACBT_API int  ldacBT_get_nfrm_in_pkt_of_frmlen( HANDLE_LDAC_BT hLdacBt, int frmlen );
+
+/* Gets the number of ldacBT_encode() calls, each with LDACBT_ENC_LSU samples per channel, whose
+ * samples make one frame at the sampling frequency configured by ldacBT_init_handle_encode().
+ * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to
+ * calling this function.
+ *  Format
+ *      int  ldacBT_get_encode_calls_of_frame( HANDLE_LDAC_BT hLdacBt );
+ *  Arguments
+ *      hLdacBt    HANDLE_LDAC_BT    LDAC handle.
+ *  Return value
+ *      int : Number of calls for success. -1 for failure.
+ */
+LDACBT_API int  ldacBT_get_encode_calls_of_frame( HANDLE_LDAC_BT hLdacBt );
 
 /* Acquisition of prescribed Encode Quality Mode Index in current configuration.
  * The LDAC handle must be initialized by API function ldacBT_init_handle_encode() prior to

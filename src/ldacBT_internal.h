@@ -41,8 +41,6 @@ extern "C" {
 /* macro value */
 /* The size of LDAC transport header. Unit:Byte. */
 #define LDACBT_FRMHDRBYTES LDAC_FRMHDRBYTES
-/* The Maximum number of frames that can transrate in one packet.(LDAC A2DP spec) */
-#define LDACBT_NFRM_TX_MAX 15
 /* Lowest Common Multiple of (2,3,4)Bytes * 2ch * 256samples */
 #define LDACBT_ENC_PCM_BUF_SZ 6144 
 /* The maximum pcm word length allowed. Unit:Byte */
@@ -205,6 +203,7 @@ DECLFUNC int  ldacBT_frmlen_to_bitrate( int frmlen, int flgFrmHdr, int sf, int f
 DECLFUNC int  ldacBT_get_tx_size( int mtu );
 DECLFUNC int  ldacBT_get_min_supported_frmlen( int nch );
 DECLFUNC int  ldacBT_get_max_supported_frmlen( int nch );
+DECLFUNC int  ldacBT_get_max_frmlen_of_nfrm( int tx_size, int nfrm_in_pkt );
 DECLFUNC int  ldacBT_get_max_frmlen( int tx_size );
 DECLFUNC int  ldacBT_get_nfrm_in_pkt( int tx_size, int frmlen_tx );
 DECLFUNC int  ldacBT_cm_to_cci( int cm );

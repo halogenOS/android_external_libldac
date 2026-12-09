@@ -68,7 +68,11 @@ cc_library {
         },
     },
     export_include_dirs: ["abr/inc"],
-    srcs: ["abr/src/ldacBT_abr.c"],
+    export_static_lib_headers: ["libldacBT_enc"],
+    srcs: [
+        "abr/src/ldacBT_abr.c",
+        "abr/src/ldacBT_replay_abr.c",
+    ],
     static_libs: ["libldacBT_enc"],
     cflags: [
         "-O2",
@@ -85,4 +89,20 @@ cc_library {
         "//packages/modules/Bluetooth:__subpackages__",
         "//packages/modules/vndk/apex",
     ],
+}
+
+cc_test {
+    name: "libldacBT_replay_abr_test",
+    host_supported: true,
+    srcs: ["abr/test/ldacBT_replay_abr_test.cc"],
+    static_libs: [
+        "libldacBT_abr",
+        "libldacBT_enc",
+    ],
+    cflags: [
+        "-Werror",
+        "-Wall",
+        "-Wextra",
+    ],
+    test_suites: ["general-tests"],
 }
